@@ -2,3 +2,5 @@ DATA/
 .DS_Store
 .idea/
 __pycache__/
+logo_detection_experiments/
+.ruff_cache/

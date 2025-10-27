@@ -1,0 +1,16 @@
+# Streamlit - Web application framework
+streamlit>=1.28.0
+
+# HTTP requests
+requests>=2.31.0
+
+# Computer vision and video processing
+opencv-python==4.12.0.88
+
+numpy>=1.24.0
+
+# For type hints and compatibility
+typing-extensions>=4.8.0
+
+
+
