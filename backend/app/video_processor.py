@@ -77,6 +77,10 @@ class VideoProcessor:
         logo_image = cv2.imread(str(logo_path))
         if logo_image is None:
             raise ValueError(f"Failed to load logo image: {logo_path}")
+
+        logo_image = cv2.GaussianBlur(logo_image, (3, 3), 0.5)
+        # logo_image = cv2.bilateralFilter(logo_image, 5, 75, 75)
+
         logo_image = cv2.cvtColor(logo_image, cv2.COLOR_BGR2GRAY)
 
         # Open video with explicit FFmpeg backend for consistency
@@ -115,11 +119,15 @@ class VideoProcessor:
             if not ret:
                 break
 
+            frame = cv2.GaussianBlur(frame, (3, 3), 0.5)
+            # frame = cv2.bilateralFilter(frame, 5, 75, 75)
+
             gray_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
 
             # Process the frame
             logger.debug(f"Processing frame {frame_idx}")
-            dst = self._detect_logo_in_frame(logo_image, gray_frame)
+            # dst = self._detect_logo_in_frame(logo_image, gray_frame)
+            dst = self._detect_logo_multiscale(logo_image, gray_frame)
             logger.debug(f"Frame {frame_idx} detection result: {dst}")
 
             if dst is not None:
@@ -220,8 +228,7 @@ class VideoProcessor:
             src_pts = np.concatenate((src_ptsS, src_ptsA), axis=0)
             dst_pts = np.concatenate((dst_ptsS, dst_ptsA), axis=0)
 
-            M, mask = cv2.findHomography(src_pts, dst_pts, cv2.USAC_MAGSAC)
-            # matchesMask = mask.ravel().tolist()
+            M, _ = cv2.findHomography(src_pts, dst_pts, cv2.USAC_MAGSAC)
 
             h, w = logo_image.shape
             pts = np.float32([[0, 0], [0, h - 1], [w - 1, h - 1], [w - 1, 0]]).reshape(-1, 1, 2)
@@ -234,3 +241,32 @@ class VideoProcessor:
         else:
             logger.debug(f"Not enough matches are found - {len(goodS) + len(goodA)}/{MIN_MATCH_COUNT}")
             return None
+
+    def _detect_logo_multiscale(
+        self, logo_image: np.ndarray, frame: np.ndarray, scales: List[float] = [0.5, 1.0]
+    ) -> Optional[list]:
+        """
+        Detect the logo in a video frame at multiple scales.
+
+        Args:
+            logo_image: The logo image to be detected.
+            frame: The video frame in which to search for the logo.
+            scales: List of scaling factors to apply to the frame for detection.
+
+        Returns:
+            Polygon coordinates of detected logo (as list of [x, y] points) if found,
+            with coordinates mapped to original frame size, or None if not detected.
+        """
+        for scale in scales:
+            if scale != 1.0:
+                scaled_frame = cv2.resize(frame, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+            else:
+                scaled_frame = frame
+
+            result = self._detect_logo_in_frame(logo_image, scaled_frame)
+            if result is not None:
+                logging.info(f"Logo detected at scale {scale}")
+                # Scale coordinates back
+                return [[int(round(x / scale)), int(round(y / scale))] for x, y in result]
+
+        return None
